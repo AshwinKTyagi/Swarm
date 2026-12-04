@@ -46,7 +46,7 @@ GIT_TOOL_SPEC = {
 
 
 class GitTool:
-    """Parses and Runs git commands allowed for the summarizer agent - guards against unsafe git commands"""
+    """Parses and runs allowlisted, read-only git commands for any agent - guards against unsafe git commands"""
     def __init__(self, repoPath: str) -> None:
         self.repo = Path(repoPath).resolve()
         if not(self.repo / ".git").exists():

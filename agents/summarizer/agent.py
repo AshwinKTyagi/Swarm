@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from .core.loop import AgentLoop
-from .core.types import RunResult
-from .models.base import Model
+from agentkit.core.loop import AgentLoop
+from agentkit.core.types import RunResult
+from agentkit.models.base import Model
 
 
 class SummarizerAgent:
@@ -12,7 +12,7 @@ class SummarizerAgent:
         raise NotImplementedError
 
     def build_loop(self) -> AgentLoop:
-        """Wire the model, git/visualize tools, and system prompt into a loop."""
+        """Wire the model, tools (agentkit.tools.git + .tools), and prompts/system.md into a loop."""
         raise NotImplementedError
 
     def run(self) -> RunResult:

@@ -1,0 +1,9 @@
+# Shared defaults. Not read by any code yet; see config/README.md.
+
+[model]
+backend = ""          # e.g. a provider adapter name
+name = ""             # model id
+
+[agents.summarizer]
+max_steps = 10
+benchmark = "HEAD~1"  # reference point to summarize from; defaults to the last commit

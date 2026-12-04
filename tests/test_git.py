@@ -1,15 +1,15 @@
 """Tests for GitTool.
 
 Run from the repo root with:
-    python3 -m pytest summarizer_agent/tools/test_git_tool.py
+    python3 -m pytest tests/test_git.py
 """
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from summarizer_agent.tools import git_tool
-from summarizer_agent.tools.git_tool import (
+from agentkit.tools import git as git_tool
+from agentkit.tools.git import (
     ALLOWED_SUBCOMMANDS,
     MAX_OUTPUT_CHARS,
     TIMEOUT,

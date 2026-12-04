@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "swarm"
+version = "0.1.0"
+description = "A multi-agent system that can attach to any project."
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["agentkit*", "agents*"]
+
+[tool.setuptools.package-data]
+agents = ["*/prompts/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

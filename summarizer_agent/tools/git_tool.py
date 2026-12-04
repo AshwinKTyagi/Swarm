@@ -31,15 +31,15 @@ class GitTool:
             raise ValueError(f"Not a git repository: {self.repo}")
         
     
-    def __validate__(self, tokens: list[str]) -> str | None:
+    def _validate(self, tokens: list[str]) -> str | None:
         """Return error message or None if command is allowed"""
         if not tokens:
             return "Empty command"
         
         sub = tokens[0]
         if sub not in ALLOWED_SUBCOMMANDS:
-            return (f"Subcommand '{sub}' is not allowed."
-                    f"Allowed: {''.join(sorted(ALLOWED_SUBCOMMANDS))}")
+            return (f"Subcommand '{sub}' is not allowed. "
+                    f"Allowed: {', '.join(sorted(ALLOWED_SUBCOMMANDS))}")
             
         for t in tokens:
             if t == '--': # not a flag
@@ -56,7 +56,7 @@ class GitTool:
         if tokens and tokens[0] == 'git':
             tokens = tokens[1:]
             
-        if (err := self.__validate__(tokens)):
+        if (err := self._validate(tokens)):
             return f"ERROR: {err}"
         
         cmd = [

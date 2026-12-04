@@ -22,6 +22,28 @@ BLOCKED_FLAG_PREFIXES = (
 MAX_OUTPUT_CHARS = 8000
 TIMEOUT = 20
 
+GIT_TOOL_SPEC = {
+    "name": "git",
+    "description": (
+        "Runs a read-only git command in the repository and return its output. "
+        "Pass the arguments after 'git', e.g. 'log -- oneline -n 20 or "
+        "'show HEAD~3 --stat' or 'blame -L 10,30 src/app.py'."
+        f"Allowed subcommands: {', '.join(sorted(ALLOWED_SUBCOMMANDS))}."
+        f"Output is truncated to {MAX_OUTPUT_CHARS} characters, so prefer "
+        "narrow queries (-n, -- since, --stat, a path filter)."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "args": {
+                "type": "string",
+                "description": "Arguments after 'git', e.g. 'log' --oneline -n 20"
+            }
+        },
+        "required": ["args"],
+    },
+}
+
 
 class GitTool:
     """Parses and Runs git commands allowed for the summarizer agent - guards against unsafe git commands"""
@@ -95,9 +117,7 @@ class GitTool:
             out = (out[:MAX_OUTPUT_CHARS] 
                    + f"\n...[truncated {len(out) - MAX_OUTPUT_CHARS} chars; narrow the query]")
             
-        return out
-        
-        
+        return out        
     
 if __name__ == '__main__':
     import sys

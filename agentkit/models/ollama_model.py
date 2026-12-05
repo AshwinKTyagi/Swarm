@@ -9,6 +9,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import ollama
 
+from ..config import ollama_host
 from ..core.types import Message, ModelResponse, ToolCall, ToolSpec
 from .base import Capabilities
 
@@ -44,8 +45,11 @@ class OllamaModel:
         self,
         name: str = "qwen2.5:7b",
         capabilities: Capabilities | None = None,
+        host: str | None = None,
     ) -> None:
         self.name = name
+        self.host = host or ollama_host()
+        self._client = ollama.Client(host=self.host)
 
         if capabilities is None:
             capabilities = PRESETS.get(name)
@@ -76,7 +80,7 @@ class OllamaModel:
         om = self.format_messages(messages)
         ts = self.format_tools(tools)
 
-        response = ollama.chat(
+        response = self._client.chat(
             model=self.name,
             messages=om,
             tools=ts,

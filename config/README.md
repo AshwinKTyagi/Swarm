@@ -10,3 +10,4 @@ Settings for running agents.
 | Variable | Used by | Default |
 | --- | --- | --- |
 | `OLLAMA_HOST` | `agentkit.models.ollama_model.OllamaModel` | `http://localhost:11434` |
+| `ANTHROPIC_API_KEY` | `agentkit.models.claude_model.ClaudeModel` | none; falls back to an `ant auth login` profile |

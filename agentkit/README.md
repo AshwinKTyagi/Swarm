@@ -11,6 +11,8 @@ agentkit/
 │   └── types.py          # Message, ToolSpec, ToolCall, ToolResult, ModelResponse, AgentState, RunResult
 ├── models/
 │   ├── base.py           # Model protocol + Capabilities profile
+│   ├── ollama_model.py   # OllamaModel: Ollama models with native tool calling
+│   ├── claude_model.py   # ClaudeModel: Claude via the Anthropic API
 │   └── text_protocol.py  # JSON-in-prompt adapter for models without native tool calling
 └── tools/
     └── git.py            # GitTool: allowlisted, read-only git runner
@@ -21,6 +23,8 @@ agentkit/
 | Agent loop | `core/loop.py` | Implemented, tested |
 | Shared types | `core/types.py` | Done (data classes only) |
 | Model protocol | `models/base.py` | Done (interface only) |
+| Ollama backend | `models/ollama_model.py` | Implemented |
+| Claude backend | `models/claude_model.py` | Skeleton |
 | Text-protocol fallback | `models/text_protocol.py` | Skeleton |
 | Safe git command runner | `tools/git.py` | Implemented, tested |
 

@@ -208,11 +208,14 @@ class ClaudeModel:
                 if msg.tool_call_id is None:
                     logger.warning("Tool message without tool_call_id; skipping.")
                     continue
-                pending_results.append({
+                result: dict[str, Any] = {
                     "type": "tool_result",
                     "tool_use_id": msg.tool_call_id,
                     "content": msg.content,
-                })
+                }
+                if msg.is_error:
+                    result["is_error"] = True
+                pending_results.append(result)
                 continue
 
             flush_results()

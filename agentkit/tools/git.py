@@ -45,6 +45,14 @@ GIT_TOOL_SPEC = {
 }
 
 
+class GitToolError(Exception):
+    """A git command was rejected or failed.
+
+    The message is written for the model: the agent loop sends it back as an
+    error tool result ("GitToolError: <message>") so the model can retry.
+    """
+
+
 class GitTool:
     """Parses and runs allowlisted, read-only git commands for any agent - guards against unsafe git commands"""
     def __init__(self, repoPath: str) -> None:
@@ -70,16 +78,21 @@ class GitTool:
                 return f"Flag '{t}' not allowed because it can write or run programs."
             
     def run(self, args: str) -> str:
+        """Run the command and return its output.
+
+        Raises GitToolError if the command is rejected, times out, or git
+        exits non-zero.
+        """
         try:
             tokens = shlex.split(args)
         except ValueError as e:
-            return f"Couldn't parse arguments: {e}"
+            raise GitToolError(f"Couldn't parse arguments: {e}") from e
         
         if tokens and tokens[0] == 'git':
             tokens = tokens[1:]
             
         if (err := self._validate(tokens)):
-            return f"ERROR: {err}"
+            raise GitToolError(err)
         
         cmd = [
             "git", "--no-pager",
@@ -100,15 +113,20 @@ class GitTool:
                 env={"GIT_TERMINAL_PROMPT": "0", "PATH": "/usr/bin:/bin:/usr/local/bin"},
             )
             
-        except subprocess.TimeoutExpired:
-            return f"ERROR: timed out after {TIMEOUT}s. Narrow the query (-n, --since, a path)"
-        except FileNotFoundError:
-            return f"ERROR: git is not installed"
+        except subprocess.TimeoutExpired as e:
+            raise GitToolError(
+                f"timed out after {TIMEOUT}s. Narrow the query (-n, --since, a path)"
+            ) from e
+        except FileNotFoundError as e:
+            raise GitToolError("git is not installed") from e
         
         # model gets real error so it can try to fix it
         out = result.stdout
         if result.returncode != 0:
-            return f"ERROR (exit {result.returncode}): {result.stderr.strip() or out.strip()}"
+            raise GitToolError(
+                f"git exited with code {result.returncode}: "
+                f"{result.stderr.strip() or out.strip()}"
+            )
         
         if not out.strip():
             return "(no output)"
@@ -126,4 +144,8 @@ if __name__ == '__main__':
     
     for a in ["log --oneline -n 5", "git show HEAD --stat", "push origin main",
               "diff --output=/tmp/x HEAD", "log --bad-flag", "log -n 3 -- 'a file.txt'"]:
-        print(f"$ git {a}\n{tool.run(a)}\n")
+        try:
+            out = tool.run(a)
+        except GitToolError as e:
+            out = f"GitToolError: {e}"
+        print(f"$ git {a}\n{out}\n")

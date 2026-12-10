@@ -85,7 +85,12 @@ class AgentLoop:
         tool_results = self._execute_tool_calls(response.message.tool_calls)
         
         for tr in tool_results:
-            tool_message = Message('tool', str(tr.content), tool_call_id=tr.call_id)
+            tool_message = Message(
+                'tool',
+                str(tr.content),
+                tool_call_id=tr.call_id,
+                is_error=tr.is_error,
+            )
             state.messages.append(tool_message)
         
         return state

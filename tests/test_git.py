@@ -14,6 +14,7 @@ from agentkit.tools.git import (
     MAX_OUTPUT_CHARS,
     TIMEOUT,
     GitTool,
+    GitToolError,
 )
 
 
@@ -116,42 +117,45 @@ class TestValidate:
 
 class TestRunRejects:
     def test_disallowed_subcommand(self, tool: GitTool):
-        out = tool.run("push origin main")
-        assert out.startswith("ERROR:")
-        assert "push" in out
+        with pytest.raises(GitToolError, match="'push' is not allowed"):
+            tool.run("push origin main")
 
     def test_blocked_flag(self, tool: GitTool):
-        out = tool.run("diff --output=/tmp/x HEAD")
-        assert out.startswith("ERROR:")
-        assert "--output=/tmp/x" in out
+        with pytest.raises(GitToolError, match="--output=/tmp/x"):
+            tool.run("diff --output=/tmp/x HEAD")
 
     def test_blocked_flag_does_not_write_file(self, tool: GitTool, tmp_path: Path):
         target = tmp_path / "written.txt"
-        tool.run(f"diff --output={target} HEAD~1")
+        with pytest.raises(GitToolError):
+            tool.run(f"diff --output={target} HEAD~1")
         assert not target.exists()
 
     def test_empty_string(self, tool: GitTool):
-        assert tool.run("") == "ERROR: Empty command"
+        with pytest.raises(GitToolError, match="^Empty command$"):
+            tool.run("")
 
     def test_bare_git(self, tool: GitTool):
-        assert tool.run("git") == "ERROR: Empty command"
+        with pytest.raises(GitToolError, match="^Empty command$"):
+            tool.run("git")
 
     def test_unparseable_quotes(self, tool: GitTool):
-        out = tool.run("log 'unterminated")
-        assert out.startswith("Couldn't parse arguments")
+        with pytest.raises(GitToolError, match="^Couldn't parse arguments"):
+            tool.run("log 'unterminated")
 
     def test_shell_metacharacters_are_not_interpreted(self, tool: GitTool, tmp_path: Path):
         marker = tmp_path / "pwned"
-        out = tool.run(f"log -n 1; touch {marker}")
+        with pytest.raises(GitToolError):
+            tool.run(f"log -n 1; touch {marker}")
         assert not marker.exists()
-        assert out.startswith("ERROR")
 
     def test_does_not_call_subprocess_when_rejected(self, tool: GitTool, monkeypatch):
         def boom(*a, **k):
             raise AssertionError("subprocess.run should not be called")
         monkeypatch.setattr(git_tool.subprocess, "run", boom)
-        tool.run("push")
-        tool.run("diff --ext-diff")
+        with pytest.raises(GitToolError):
+            tool.run("push")
+        with pytest.raises(GitToolError):
+            tool.run("diff --ext-diff")
 
 
 # --- run: real git execution ------------------------------------------------
@@ -187,13 +191,13 @@ class TestRunExecutes:
         assert tool.run("diff HEAD HEAD") == "(no output)"
 
     def test_git_error_is_reported(self, tool: GitTool):
-        out = tool.run("show does-not-exist")
-        assert out.startswith("ERROR (exit ")
-        assert "does-not-exist" in out
+        with pytest.raises(GitToolError, match="^git exited with code ") as exc:
+            tool.run("show does-not-exist")
+        assert "does-not-exist" in str(exc.value)
 
     def test_bad_flag_is_reported(self, tool: GitTool):
-        out = tool.run("log --bad-flag")
-        assert out.startswith("ERROR (exit ")
+        with pytest.raises(GitToolError, match="^git exited with code "):
+            tool.run("log --bad-flag")
 
     def test_output_is_truncated(self, repo: Path, tool: GitTool):
         (repo / "big.txt").write_text("line\n" * (MAX_OUTPUT_CHARS // 2))
@@ -216,15 +220,15 @@ class TestRunSubprocessFailures:
         def raise_timeout(*a, **k):
             raise subprocess.TimeoutExpired(cmd=a[0], timeout=TIMEOUT)
         monkeypatch.setattr(git_tool.subprocess, "run", raise_timeout)
-        out = tool.run("log")
-        assert out.startswith("ERROR: timed out")
-        assert str(TIMEOUT) in out
+        with pytest.raises(GitToolError, match=f"^timed out after {TIMEOUT}s"):
+            tool.run("log")
 
     def test_git_not_installed(self, tool: GitTool, monkeypatch):
         def raise_fnf(*a, **k):
             raise FileNotFoundError("git")
         monkeypatch.setattr(git_tool.subprocess, "run", raise_fnf)
-        assert tool.run("log") == "ERROR: git is not installed"
+        with pytest.raises(GitToolError, match="^git is not installed$"):
+            tool.run("log")
 
     def test_command_is_hardened(self, tool: GitTool, monkeypatch):
         captured = {}
@@ -254,4 +258,5 @@ class TestRunSubprocessFailures:
             git_tool.subprocess, "run",
             lambda cmd, **k: subprocess.CompletedProcess(cmd, 2, stdout="from stdout\n", stderr=""),
         )
-        assert tool.run("log") == "ERROR (exit 2): from stdout"
+        with pytest.raises(GitToolError, match="^git exited with code 2: from stdout$"):
+            tool.run("log")

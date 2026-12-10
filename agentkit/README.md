@@ -70,7 +70,7 @@ from agentkit.tools.git import GitTool
 tool = GitTool("/path/to/repo")
 tool.run("log --oneline -n 5")
 tool.run("git show HEAD --stat")   # a leading "git" is stripped
-tool.run("push origin main")       # -> "ERROR: Subcommand 'push' is not allowed. ..."
+tool.run("push origin main")       # raises GitToolError("Subcommand 'push' is not allowed. ...")
 ```
 
 The path has to be the repository root, meaning it contains `.git`. Otherwise the constructor raises `ValueError`.
@@ -85,16 +85,16 @@ The path has to be the repository root, meaning it contains `.git`. Otherwise th
 
 ### Return values
 
-`run()` always returns a string, so the model can read the result and try again:
+`run()` returns the command's output on success and raises `GitToolError` on any failure. In an `AgentLoop`, the loop catches the exception and sends it back as an error tool result (`GitToolError: <message>`, with `is_error` set), so the model can read why and try again:
 
-| Situation | Returns |
+| Situation | Result |
 |-----------|---------|
-| Success | stdout, truncated if long |
-| Empty output | `(no output)` |
-| Rejected by validation | `ERROR: <reason>` |
-| git exited non-zero | `ERROR (exit N): <stderr>` |
-| Timeout | `ERROR: timed out after 20s. ...` |
-| Unparseable quoting | `Couldn't parse arguments: ...` |
+| Success | returns stdout, truncated if long |
+| Empty output | returns `(no output)` |
+| Rejected by validation | raises `GitToolError("<reason>")` |
+| git exited non-zero | raises `GitToolError("git exited with code N: <stderr>")` |
+| Timeout | raises `GitToolError("timed out after 20s. ...")` |
+| Unparseable quoting | raises `GitToolError("Couldn't parse arguments: ...")` |
 
 To try it quickly against a repo:
 

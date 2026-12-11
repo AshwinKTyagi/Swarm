@@ -5,6 +5,7 @@ from __future__ import annotations
 from agentkit.core.loop import AgentLoop
 from agentkit.core.types import RunResult
 from agentkit.models.base import Model
+from agentkit.runlog import RunLog
 
 from .summarizer_prompts import build_system_prompt
 from .tools.tools import build_tools
@@ -20,14 +21,16 @@ class SummarizerAgent:
         self.prompts = build_system_prompt(model)
         
 
-    def build_loop(self) -> AgentLoop:
-        """Wire the model, tools, and prompts into a loop."""
+    def build_loop(self, log: RunLog | None = None) -> AgentLoop:
+        """Wire the model, tools, and prompts into a loop; `log` records the run."""
 
         return AgentLoop(
             model=self.model,
             tools=build_tools(repo_path=self.repo_path, out_path=self.out_path),
             system_prompt=self.prompts,
-            max_steps=self.max_steps
+            max_steps=self.max_steps,
+            on_message=log.on_message if log else None,
+            on_response=log.on_response if log else None,
         )
 
     def build_task(self, request: str | None, benchmark: str, scope: str | None) -> str:
@@ -43,9 +46,14 @@ class SummarizerAgent:
         request: str | None = None,
         benchmark: str = "HEAD~1",
         scope: str | None = None,
+        log: RunLog | None = None,
     ) -> RunResult:
-        """Produce the visual summary report for one request."""
-        return self.build_loop().run(self.build_task(request, benchmark, scope))
+        """Produce the visual summary report for one request.
+
+        With a `log`, every message and model response is written to it as the
+        run goes; the caller still calls `log.finish`.
+        """
+        return self.build_loop(log).run(self.build_task(request, benchmark, scope))
         
 
 
@@ -81,15 +89,18 @@ def main(argv: list[str] | None = None) -> None:
         python -m agents.summarizer.agent "Summarize the latest changes to agentkit from a week ago"
         python -m agents.summarizer.agent --model qwen2.5:7b --benchmark HEAD~3
         python -m agents.summarizer.agent --scope agentkit --out report.md --open
+
+    Each run is logged to runs/<time>_summarizer_<model>/ (see agentkit/runlog.py).
     """
     import argparse
     import logging
+    import shutil
     import sys
     import tempfile
     import webbrowser
     from pathlib import Path
 
-    from agentkit.config import settings
+    from agentkit.config import REPO_ROOT, settings
 
     model_cfg = settings().get("model", {})
     agent_cfg = settings().get("agents", {}).get("summarizer", {})
@@ -117,6 +128,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="report path; .md writes Markdown (default: a temp .html file)")
     parser.add_argument("--open", action="store_true", help="open the report in a browser")
     parser.add_argument("-q", "--quiet", action="store_true", help="don't print the transcript")
+    parser.add_argument("--log-dir", default=str(REPO_ROOT / "runs"),
+                        help="where each run's log folder goes (default: runs/ in this repo)")
+    parser.add_argument("--no-log", action="store_true", help="don't write a run log")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -127,12 +141,34 @@ def main(argv: list[str] | None = None) -> None:
 
     agent = SummarizerAgent(make_model(args.backend, args.model), args.repo, args.out,
                             max_steps=args.max_steps)
-    result = agent.run(args.request, benchmark=args.benchmark, scope=args.scope)
+    log = None if args.no_log else RunLog(
+        args.log_dir, agent="summarizer", model=args.model,
+        settings={
+            "request": args.request, "repo": str(Path(args.repo).resolve()),
+            "benchmark": args.benchmark, "scope": args.scope,
+            "max_steps": args.max_steps, "out": str(out),
+        },
+    )
+    try:
+        result = agent.run(args.request, benchmark=args.benchmark, scope=args.scope, log=log)
+    except KeyboardInterrupt:
+        if log:
+            print(f"Interrupted. Log so far: {log.finish()}", file=sys.stderr)
+        raise
+
+    if log:
+        # Keep a copy of the report next to the transcript that produced it.
+        report = None
+        if out.exists():
+            report = shutil.copy2(out, log.dir / f"report{out.suffix}")
+        log.finish(result, report=str(report) if report else None)
 
     if not args.quiet:
         print_transcript(result)
     print(f"=== {result.stop_reason.value} after {result.state.step} step(s)")
     print(result.output)
+    if log:
+        print(f"Log: {log.dir}")
 
     if not out.exists():
         print(f"No report was written to {out}.", file=sys.stderr)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any, Callable
 
 from ..models.base import Model
@@ -17,6 +19,12 @@ from .types import (
 )
 
 ToolFn = Callable[..., Any]
+# Called with each message as it joins the conversation.
+OnMessage = Callable[[Message], None]
+# Called after each model call with (step, response, seconds the call took).
+OnResponse = Callable[[int, ModelResponse, float], None]
+
+logger = logging.getLogger(__name__)
 
 
 class AgentLoop:
@@ -26,6 +34,8 @@ class AgentLoop:
         tools: dict[str, tuple[ToolSpec, ToolFn]],
         system_prompt: str,
         max_steps: int = 10,
+        on_message: OnMessage | None = None,
+        on_response: OnResponse | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be at least 1")
@@ -35,6 +45,10 @@ class AgentLoop:
         
         self.system_prompt = system_prompt
         self.max_steps = max_steps
+
+        # Observers, e.g. a run log. A failing observer never stops the run.
+        self.on_message = on_message
+        self.on_response = on_response
         
         # Built once; passed to the model on every call.
         self._specs: list[ToolSpec] = [spec for spec, _ in tools.values()]
@@ -45,7 +59,9 @@ class AgentLoop:
         system_message = Message('system', self.system_prompt)
         init_message = Message('user', task)
         
-        state = AgentState([system_message, init_message])
+        state = AgentState()
+        self._add_message(state, system_message)
+        self._add_message(state, init_message)
         
         try:
             while state.step < self.max_steps:
@@ -72,10 +88,12 @@ class AgentLoop:
     def step(self, state: AgentState) -> AgentState:
         """Execute one model call plus any resulting tool calls."""
                 
+        started = time.perf_counter()
         response = self._call_model(state.messages)
         state.step += 1
-        
-        state.messages.append(response.message)
+        self._notify(self.on_response, state.step, response, time.perf_counter() - started)
+
+        self._add_message(state, response.message)
         
         if self._should_stop(state, response):
             state.scratch['done'] = True
@@ -90,9 +108,23 @@ class AgentLoop:
                 tool_call_id=tr.call_id,
                 is_error=tr.is_error,
             )
-            state.messages.append(tool_message)
-        
+            self._add_message(state, tool_message)
+
         return state
+
+    def _add_message(self, state: AgentState, message: Message) -> None:
+        """Append a message to the conversation and tell the observer."""
+        state.messages.append(message)
+        self._notify(self.on_message, message)
+
+    @staticmethod
+    def _notify(callback: Callable[..., None] | None, *args: Any) -> None:
+        if callback is None:
+            return
+        try:
+            callback(*args)
+        except Exception:
+            logger.exception("Loop observer %r failed; continuing.", callback)
 
     def _call_model(self, messages: list[Message]) -> ModelResponse:
         """Send the conversation to the model with the available tool specs."""

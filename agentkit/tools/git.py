@@ -25,19 +25,19 @@ TIMEOUT = 20
 GIT_TOOL_SPEC = {
     "name": "git",
     "description": (
-        "Runs a read-only git command in the repository and return its output. "
-        "Pass the arguments after 'git', e.g. 'log -- oneline -n 20 or "
-        "'show HEAD~3 --stat' or 'blame -L 10,30 src/app.py'."
-        f"Allowed subcommands: {', '.join(sorted(ALLOWED_SUBCOMMANDS))}."
+        "Runs a read-only git command in the repository and returns its output. "
+        "Pass the arguments after 'git', e.g. 'log --oneline -n 20', "
+        "'show HEAD~3 --stat' or 'blame -L 10,30 src/app.py'. "
+        f"Allowed subcommands: {', '.join(sorted(ALLOWED_SUBCOMMANDS))}. "
         f"Output is truncated to {MAX_OUTPUT_CHARS} characters, so prefer "
-        "narrow queries (-n, -- since, --stat, a path filter)."
+        "narrow queries (-n, --since, --stat, a path filter)."
     ),
     "input_schema": {
         "type": "object",
         "properties": {
             "args": {
                 "type": "string",
-                "description": "Arguments after 'git', e.g. 'log' --oneline -n 20"
+                "description": "Arguments after 'git', e.g. 'log --oneline -n 20'."
             }
         },
         "required": ["args"],

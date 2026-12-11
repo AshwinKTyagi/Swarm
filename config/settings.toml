@@ -1,8 +1,21 @@
-# Shared defaults. Not read by any code yet; see config/README.md.
+# Shared defaults; see config/README.md.
+
+# Available models by prompt tier, keyed by exact model id (the same ids as the
+# PRESETS in agentkit/models/). Agents pick their system prompt from the tier.
+# Add a model here when you add its preset.
+[models]
+small = [
+    "qwen2.5:7b",
+    "phi4-mini",
+]
+large = [
+    "claude-opus-5-5",
+    "claude-haiku-5-5",
+]
 
 [model]
 backend = ""          # e.g. a provider adapter name
-name = ""             # model id
+name = "claude-haiku-5-5"             # model id
 
 [agents.summarizer]
 max_steps = 10

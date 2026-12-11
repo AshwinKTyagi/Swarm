@@ -68,8 +68,7 @@ class AgentLoop:
             state.messages[-1].content,
             StopReason.MAX_STEPS,
             state)
-            
-            
+                   
     def step(self, state: AgentState) -> AgentState:
         """Execute one model call plus any resulting tool calls."""
                 
@@ -133,7 +132,6 @@ class AgentLoop:
                 
             
         return tool_results
-            
 
     def _should_stop(self, state: AgentState, response: ModelResponse) -> bool:
         """Decide whether the loop is finished.

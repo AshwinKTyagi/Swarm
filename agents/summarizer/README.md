@@ -11,8 +11,9 @@ The loop, model layer and `GitTool` come from [`agentkit`](../../agentkit/). Thi
 | Component | File | State |
 |-----------|------|-------|
 | Agent factory and CLI | `agent.py` | Skeleton |
-| Benchmark selection / history tools | `tools.py` | Skeleton |
-| Report rendering | `tools.py` | Skeleton |
+| Benchmark selection / history tools | `tools/tools.py` | Skeleton |
+| Tool aggregator (`build_tools`) | `tools/tools.py` | Done |
+| Change report rendering | `tools/visualize.py` | Done |
 | System prompt | `prompts/system.md` | TODO |
 | Evals | [`evals/summarizer/`](../../evals/summarizer/) | Skeleton |
 
@@ -35,9 +36,10 @@ agents/summarizer/
 ├── agent.py           # SummarizerAgent factory + CLI entrypoint
 ├── prompts/
 │   └── system.md      # System prompt
-└── tools.py           # tools only this agent uses:
-                       #   git history: find_last_benchmark, get_commits_since, get_diff_stats
-                       #   visualize:   build_summary_data, render_report
+└── tools/
+    ├── tools.py       # git history: find_last_benchmark, get_commits_since, get_diff_stats
+    └── visualize.py   # change report from data the agent gathers: file_history,
+                       #   render_report (HTML or .md); run it for an example
 ```
 
 Settings for this agent go under `[agents.summarizer]` in [`config/settings.toml`](../../config/settings.toml).

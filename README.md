@@ -21,10 +21,15 @@ Swarm/
 │   ├── models/        #   Model protocol, TextProtocolModel adapter
 │   └── tools/         #   tools any agent might use (git.py)
 ├── agents/
+│   ├── registry.py    # AgentSpec registry shared by the CLI and the API
 │   └── summarizer/
 │       ├── agent.py   # factory: picks tools, prompt, model -> AgentLoop
+│       ├── spec.py    # registry entry: UI options + run function
 │       ├── prompts/   # system.md
 │       └── tools.py   # tools only this agent uses
+├── server/            # API-only backend (JSON + SSE) over runs/
+├── frontend/          # static web UI; talks to server/ over HTTP
+├── runs/              # per-run logs and reports (gitignored)
 ├── evals/
 │   └── summarizer/    # eval cases + runner, per agent
 ├── tests/             # unit tests for agentkit (fake model, dummy tools)
@@ -40,7 +45,7 @@ Swarm/
 - **Agents** (`agents/<name>/`): a factory in `agent.py` that picks the model, tools and prompt and builds an `AgentLoop`.
 - **Evals** (`evals/<name>/`): one folder per agent.
 
-To add an agent, create `agents/<name>/` with `agent.py`, `prompts/system.md` and (if needed) `tools.py`, add `evals/<name>/`, and give it an `[agents.<name>]` table in `config/settings.toml`.
+To add an agent, create `agents/<name>/` with `agent.py`, `prompts/system.md`, `spec.py` (its `AgentSpec`, see [`agents/registry.py`](agents/registry.py)) and (if needed) `tools.py`, add `evals/<name>/`, and give it an `[agents.<name>]` table in `config/settings.toml`. The `spec.py` is what makes it appear in the UI.
 
 ## Development
 
@@ -52,6 +57,17 @@ pip install -e ".[dev]"
 # run all tests from the repo root
 python3 -m pytest
 ```
+
+## UI
+
+A local web UI for starting agent runs, watching the transcript live and browsing past runs and their reports. The backend and frontend are separate: `server/` is a JSON/SSE API over the `runs/` folders, and `frontend/` is a static page that calls it.
+
+```bash
+swarm-api                                  # API on http://localhost:8765
+python3 -m http.server 5173 -d frontend    # UI on http://localhost:5173
+```
+
+Every run, from the UI or the CLI, is logged to `runs/<time>_<agent>_<model>/`, and the summarizer writes its report there as `report.html`. See [`frontend/README.md`](frontend/README.md).
 
 ## Status
 

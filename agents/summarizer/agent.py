@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from agentkit.core.loop import AgentLoop
 from agentkit.core.types import RunResult
+from agentkit.models import BACKENDS, make_model
 from agentkit.models.base import Model
 from agentkit.runlog import RunLog
 
@@ -12,10 +13,18 @@ from .tools.tools import build_tools
 
 
 class SummarizerAgent:
-    def __init__(self, model: Model, repo_path: str, out_path: str, max_steps: int = 10) -> None:
+    def __init__(
+        self,
+        model: Model,
+        repo_path: str,
+        out_path: str,
+        max_steps: int = 10,
+        extra_out_paths: tuple[str, ...] = (),
+    ) -> None:
         self.model = model
         self.repo_path = repo_path
         self.out_path = out_path
+        self.extra_out_paths = tuple(extra_out_paths)
         
         self.max_steps = max_steps
         self.prompts = build_system_prompt(model)
@@ -26,7 +35,8 @@ class SummarizerAgent:
 
         return AgentLoop(
             model=self.model,
-            tools=build_tools(repo_path=self.repo_path, out_path=self.out_path),
+            tools=build_tools(repo_path=self.repo_path, out_path=self.out_path,
+                              extra_out_paths=self.extra_out_paths),
             system_prompt=self.prompts,
             max_steps=self.max_steps,
             on_message=log.on_message if log else None,
@@ -57,21 +67,6 @@ class SummarizerAgent:
         
 
 
-BACKENDS = ("claude", "ollama")
-
-
-def make_model(backend: str, name: str) -> Model:
-    """Build a model adapter; an empty backend is inferred from the model name."""
-    backend = backend or ("claude" if name.startswith("claude") else "ollama")
-    if backend == "claude":
-        from agentkit.models.claude_model import ClaudeModel
-        return ClaudeModel(name)
-    if backend == "ollama":
-        from agentkit.models.ollama_model import OllamaModel
-        return OllamaModel(name)
-    raise ValueError(f"Unknown backend {backend!r}; expected one of {BACKENDS}")
-
-
 def print_transcript(result: RunResult) -> None:
     """Print every turn after the system prompt: replies, tool calls, tool results."""
     for m in result.state.messages[1:]:
@@ -90,17 +85,21 @@ def main(argv: list[str] | None = None) -> None:
         python -m agents.summarizer.agent --model qwen2.5:7b --benchmark HEAD~3
         python -m agents.summarizer.agent --scope agentkit --out report.md --open
 
-    Each run is logged to runs/<time>_summarizer_<model>/ (see agentkit/runlog.py).
+    Each run is logged to runs/<time>_summarizer_<model>/ (see agentkit/runlog.py),
+    and its report is written there as report.html, where the UI finds it.
     """
     import argparse
+    import dataclasses
     import logging
-    import shutil
     import sys
     import tempfile
     import webbrowser
     from pathlib import Path
 
     from agentkit.config import REPO_ROOT, settings
+
+    from ..registry import run_agent
+    from .spec import REPORT_NAME, SPEC, make_run
 
     model_cfg = settings().get("model", {})
     agent_cfg = settings().get("agents", {}).get("summarizer", {})
@@ -124,8 +123,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--max-steps", type=int, default=agent_cfg.get("max_steps", 10),
                         help="model turns before giving up (default: settings.toml)")
     parser.add_argument("--out",
-                        default=str(Path(tempfile.gettempdir()) / "swarm_summary.html"),
-                        help="report path; .md writes Markdown (default: a temp .html file)")
+                        help="also write the report here; .md writes Markdown "
+                        "(default: only report.html in the run folder, or a temp folder "
+                        "with --no-log)")
     parser.add_argument("--open", action="store_true", help="open the report in a browser")
     parser.add_argument("-q", "--quiet", action="store_true", help="don't print the transcript")
     parser.add_argument("--log-dir", default=str(REPO_ROOT / "runs"),
@@ -135,33 +135,30 @@ def main(argv: list[str] | None = None) -> None:
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
-    # Remove a stale report so its presence afterwards means this run wrote it.
-    out = Path(args.out)
-    out.unlink(missing_ok=True)
-
-    agent = SummarizerAgent(make_model(args.backend, args.model), args.repo, args.out,
-                            max_steps=args.max_steps)
+    options = SPEC.coerce_options({
+        "request": args.request, "benchmark": args.benchmark,
+        "scope": args.scope, "max_steps": args.max_steps,
+    })
     log = None if args.no_log else RunLog(
         args.log_dir, agent="summarizer", model=args.model,
-        settings={
-            "request": args.request, "repo": str(Path(args.repo).resolve()),
-            "benchmark": args.benchmark, "scope": args.scope,
-            "max_steps": args.max_steps, "out": str(out),
-        },
+        settings={"repo": str(Path(args.repo).resolve()), **options},
     )
+    out_dir = log.dir if log else Path(tempfile.mkdtemp(prefix="swarm_"))
+
+    spec = SPEC
+    if args.out:
+        # Also render to --out (Markdown for .md). Remove a stale one first, so
+        # its presence afterwards means this run wrote it.
+        Path(args.out).unlink(missing_ok=True)
+        spec = dataclasses.replace(SPEC, run=make_run((args.out,)))
+
     try:
-        result = agent.run(args.request, benchmark=args.benchmark, scope=args.scope, log=log)
+        result = run_agent(spec, make_model(args.backend, args.model), args.repo,
+                           options, out_dir, log)
     except KeyboardInterrupt:
         if log:
-            print(f"Interrupted. Log so far: {log.finish()}", file=sys.stderr)
+            print(f"Interrupted. Log so far: {log.dir}", file=sys.stderr)
         raise
-
-    if log:
-        # Keep a copy of the report next to the transcript that produced it.
-        report = None
-        if out.exists():
-            report = shutil.copy2(out, log.dir / f"report{out.suffix}")
-        log.finish(result, report=str(report) if report else None)
 
     if not args.quiet:
         print_transcript(result)
@@ -170,12 +167,15 @@ def main(argv: list[str] | None = None) -> None:
     if log:
         print(f"Log: {log.dir}")
 
-    if not out.exists():
-        print(f"No report was written to {out}.", file=sys.stderr)
+    report = out_dir / REPORT_NAME
+    if not report.exists():
+        print(f"No report was written to {report}.", file=sys.stderr)
         sys.exit(1)
-    print(f"Report: {out}")
+    if args.out:
+        report = Path(args.out)
+    print(f"Report: {report}")
     if args.open:
-        webbrowser.open(out.resolve().as_uri())
+        webbrowser.open(report.resolve().as_uri())
 
 
 if __name__ == "__main__":

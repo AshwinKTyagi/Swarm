@@ -13,11 +13,14 @@ dependencies = [
     "python-dotenv>=1.0",
 ]
 
+[project.scripts]
+swarm-api = "server.api:main"
+
 [project.optional-dependencies]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["agentkit*", "agents*"]
+include = ["agentkit*", "agents*", "server*"]
 
 [tool.setuptools.package-data]
 agents = ["*/prompts/*.md"]

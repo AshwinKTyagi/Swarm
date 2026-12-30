@@ -347,8 +347,10 @@ REPORT_TOOL_SPECS = [FILE_HISTORY_SPEC, RENDER_REPORT_SPEC]
 class ReportBuilder:
     """Holds one report across tool calls and exposes the report tools."""
 
-    def __init__(self, out_path: str) -> None:
+    def __init__(self, out_path: str, extra_out_paths: tuple[str, ...] = ()) -> None:
         self.out_path = out_path
+        # Further copies, each rendered by its own suffix (.md → Markdown).
+        self.extra_out_paths = tuple(extra_out_paths)
         self.report = ChangeReport()
 
     def file_history(
@@ -387,6 +389,8 @@ class ReportBuilder:
         r.scope = scope or None
         r.title = (title or "").strip()
         path = render_report(r, self.out_path)
+        for extra in self.extra_out_paths:
+            render_report(r, extra)
         return f"Report with {len(r.files)} file(s) written to {path}."
 
     def tool_functions(self) -> dict[str, Callable[..., Any]]:

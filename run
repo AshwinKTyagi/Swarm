@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Start the Swarm API and the frontend together; Ctrl-C stops both.
+#
+#   ./run                 # API on :8765, UI on :5173, opens the browser
+#   ./run --no-open       # don't open the browser
+#   API_PORT=9000 UI_PORT=3000 ./run
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+API_PORT="${API_PORT:-8765}"
+UI_PORT="${UI_PORT:-5173}"
+OPEN=1
+[[ "${1:-}" == "--no-open" ]] && OPEN=0
+
+# Prefer the repo's venv, so this works without activating it first.
+if [[ -x .venv/bin/python ]]; then
+  PY=.venv/bin/python
+else
+  PY=python3
+fi
+if ! "$PY" -c "import server.api" 2>/dev/null; then
+  echo "Swarm isn't installed for $PY. Run: python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'" >&2
+  exit 1
+fi
+
+pids=()
+UI_DIR=frontend
+cleanup() {
+  trap - EXIT INT TERM
+  for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  [[ "$UI_DIR" != frontend ]] && rm -rf "$UI_DIR"
+  return 0
+}
+trap cleanup EXIT INT TERM
+
+"$PY" -m server --port "$API_PORT" --cors-origin "http://localhost:$UI_PORT" &
+pids+=($!)
+
+# The frontend reads its API URL from config.js (port 8765). For another
+# API_PORT, serve a temporary copy with that port, leaving frontend/ untouched.
+if [[ "$API_PORT" != 8765 ]]; then
+  UI_DIR="$(mktemp -d)"
+  cp -R frontend/. "$UI_DIR"
+  echo "window.SWARM_API = \"http://localhost:$API_PORT\";" > "$UI_DIR/config.js"
+fi
+"$PY" -m http.server "$UI_PORT" --bind 127.0.0.1 -d "$UI_DIR" >/dev/null 2>&1 &
+pids+=($!)
+
+# Wait for the API before announcing (or opening) the UI.
+for _ in $(seq 50); do
+  curl -sf "http://127.0.0.1:$API_PORT/api/agents" >/dev/null && break
+  sleep 0.2
+done
+
+echo "Swarm UI: http://localhost:$UI_PORT  (API: http://localhost:$API_PORT). Ctrl-C to stop."
+if [[ "$OPEN" == 1 ]] && command -v open >/dev/null; then
+  open "http://localhost:$UI_PORT"
+fi
+
+# Exit as soon as either server stops; the trap stops the other.
+# (Polls instead of `wait -n`, which macOS's bash 3.2 lacks.)
+while kill -0 "${pids[0]}" 2>/dev/null && kill -0 "${pids[1]}" 2>/dev/null; do
+  sleep 1
+done
+echo "A server stopped; shutting down." >&2

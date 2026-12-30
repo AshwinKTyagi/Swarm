@@ -37,7 +37,9 @@ def _report_tools(builder: ReportBuilder) -> dict[str, ToolEntry]:
     return {s.name: (s, fns[s.name]) for s in REPORT_TOOL_SPECS}
 
 
-def build_tools(repo_path: str, out_path: str) -> dict[str, ToolEntry]:
+def build_tools(
+    repo_path: str, out_path: str, extra_out_paths: tuple[str, ...] = ()
+) -> dict[str, ToolEntry]:
     """All summarizer tools for one run, keyed by tool name.
 
     The report tools share one ReportBuilder, so files recorded with
@@ -45,7 +47,7 @@ def build_tools(repo_path: str, out_path: str) -> dict[str, ToolEntry]:
     """
     git = GitTool(repo_path)
     tools: dict[str, ToolEntry] = {}
-    for group in (_git_tool(git), _report_tools(ReportBuilder(out_path))):
+    for group in (_git_tool(git), _report_tools(ReportBuilder(out_path, extra_out_paths))):
         clash = tools.keys() & group.keys()
         if clash:
             raise RuntimeError(f"Duplicate tool names: {sorted(clash)}")

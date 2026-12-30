@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Swarm</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <header class="brand">
+      <span class="logo">◆</span> Swarm
+    </header>
+    <button id="new-run" class="primary block">New run</button>
+    <div class="history-head">
+      <h2>Runs</h2>
+      <button id="refresh" class="ghost" title="Refresh">↻</button>
+    </div>
+    <ul id="history" class="history"></ul>
+  </aside>
+
+  <main id="main">
+    <!-- New run form -->
+    <section id="view-new" class="view">
+      <h1>New run</h1>
+      <form id="run-form" class="card form">
+        <label>Agent
+          <select id="agent" name="agent" required></select>
+          <small id="agent-desc" class="muted"></small>
+        </label>
+        <div class="row">
+          <label>Model
+            <select id="model" name="model" required></select>
+          </label>
+          <label>Repository
+            <input id="repo" name="repo" value="." placeholder="path, relative to the Swarm repo or absolute">
+          </label>
+        </div>
+        <fieldset id="options"></fieldset>
+        <div class="actions">
+          <span id="form-error" class="error" role="alert"></span>
+          <button type="submit" class="primary">Start run</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- One run -->
+    <section id="view-run" class="view" hidden>
+      <header class="run-head">
+        <div>
+          <h1 id="run-title"></h1>
+          <p id="run-sub" class="muted"></p>
+        </div>
+        <span id="run-status" class="badge"></span>
+      </header>
+      <dl id="run-stats" class="stats"></dl>
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="transcript" aria-selected="true">Transcript</button>
+        <button role="tab" data-tab="report" aria-selected="false">Report</button>
+        <button role="tab" data-tab="meta" aria-selected="false">Details</button>
+      </nav>
+      <div id="tab-transcript" class="tab-panel"><ol id="transcript" class="transcript"></ol></div>
+      <div id="tab-report" class="tab-panel" hidden>
+        <p id="report-empty" class="muted">No report yet.</p>
+        <iframe id="report" title="Run report" hidden></iframe>
+        <a id="report-link" target="_blank" rel="noopener" hidden>Open report in a new tab ↗</a>
+      </div>
+      <div id="tab-meta" class="tab-panel" hidden><pre id="meta" class="code"></pre></div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

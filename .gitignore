@@ -9,3 +9,7 @@ __pycache__
 
 # per-run agent logs
 runs/
+
+# reports written outside runs/ with the summarizer CLI's --out
+swarm_summary*.html
+swarm_summary*.md
